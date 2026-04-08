@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>成本保障监控看板（单目标-下单）</title>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --border: #e2e8f0;
+            --text-main: #0f172a;
+            --text-sub: #64748b;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --blue: #3b82f6;
+            --critical-bg: #fff7ed;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background: var(--bg); padding: 16px; color: var(--text-main); font-size: 13px; }
+        
+        .dashboard { max-width: 100%; background: var(--card); border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); padding: 14px; overflow: hidden; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .header h2 { font-size: 15px; font-weight: 600; }
+        .header-actions { display: flex; gap: 6px; }
+        .btn { padding: 4px 8px; border: 1px solid var(--border); background: white; border-radius: 4px; cursor: pointer; font-size: 11px; color: var(--text-sub); transition: 0.2s; }
+        .btn:hover { border-color: var(--primary); color: var(--primary); }
+        .btn-primary { background: var(--primary); color: white; border-color: var(--primary); }
+        
+        .scroll-hint { color: var(--text-sub); font-size: 10px; margin-bottom: 4px; display: flex; align-items: center; gap: 4px; }
+        .table-wrapper { overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; }
+        table { width: 100%; border-collapse: collapse; min-width: 1850px; white-space: nowrap; }
+        
+        thead tr:first-child th { background: var(--primary); color: white; font-weight: 600; font-size: 12px; padding: 8px 10px; text-align: center; border-right: 1px solid rgba(255,255,255,0.3); }
+        thead tr:first-child th:last-child { border-right: none; }
+        thead tr:nth-child(2) th { background: #818cf8; color: white; font-size: 11px; padding: 6px 8px; text-align: center; border-right: 1px solid rgba(255,255,255,0.2); }
+        thead tr:nth-child(2) th:last-child { border-right: none; }
+        
+        tbody tr { border-bottom: 1px solid var(--border); transition: background 0.15s; }
+        tbody tr:hover { background: #f8fafc; }
+        tbody tr:last-child { border-bottom: none; }
+        tbody tr.critical-day { background: var(--critical-bg); border-left: 3px solid var(--warning); }
+        td { padding: 7px 8px; font-size: 11px; border-right: 1px solid var(--border); vertical-align: middle; text-align: center; }
+        td:last-child { border-right: none; }
+        
+        .status-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 10px; font-size: 10px; font-weight: 500; text-align: left; }
+        .dot { width: 4px; height: 4px; border-radius: 50%; }
+        .st-guarantee { background: #eff6ff; color: var(--blue); } .st-guarantee .dot { background: var(--blue); }
+        .st-waiting { background: #fffbeb; color: var(--warning); } .st-waiting .dot { background: var(--warning); }
+        .st-invalid { background: #fef2f2; color: var(--danger); } .st-invalid .dot { background: var(--danger); }
+        .st-paid { background: #f0fdf4; color: var(--success); } .st-paid .dot { background: var(--success); }
+        
+        .supp-input { width: 42px; padding: 2px 4px; border: 1px solid var(--border); border-radius: 3px; text-align: center; font-size: 10px; background: #f8fafc; }
+        .supp-input:focus { outline: none; border-color: var(--primary); background: white; }
+        
+        .gap-ok { color: var(--success); font-weight: 600; }
+        .gap-miss { color: var(--danger); font-weight: 600; }
+        .payout-val { color: var(--primary); font-weight: 700; font-size: 12px; }
+        .payout-zero { color: var(--text-sub); font-size: 11px; }
+        
+        .advice-cell { max-width: 260px; white-space: normal; line-height: 1.35; font-size: 10px; text-align: left; }
+        .advice-ok { color: var(--success); font-weight: 500; }
+        .advice-warn { color: var(--warning); font-weight: 500; }
+        .advice-info { color: var(--blue); font-weight: 500; }
+        .advice-ban { color: var(--danger); font-weight: 500; }
+        .advice-critical { color: #c2410c; font-weight: 600; display: block; margin-bottom: 2px; }
+        .advice-wait { color: var(--text-sub); font-weight: 500; font-style: italic; }
+        
+        .footer-note { margin-top: 10px; padding: 8px; background: #f8fafc; border-radius: 5px; font-size: 10px; color: var(--text-sub); line-height: 1.5; }
+        .footer-note strong { color: #475569; }
+    </style>
+</head>
+<body>
+
+<div class="dashboard">
+    <div class="header">
+        <h2>📊 成本保障监控看板（单目标-下单）</h2>
+        <div class="header-actions">
+            <button class="btn" onclick="location.reload()">🔄 刷新</button>
+            <button class="btn btn-primary" onclick="alert('导出CSV功能模拟触发')">📥 导出</button>
+        </div>
+    </div>
+    
+    <div class="scroll-hint">← 可左右滑动查看更多列内容 →</div>
+    
+    <div class="table-wrapper">
+        <table id="monitorTable">
+            <thead>
+                <tr>
+                    <th colspan="6">常规</th>
+                    <th colspan="5">前台数据</th>
+                    <th colspan="2">后台数据</th>
+                    <th colspan="2">工具数据</th>
+                    <th colspan="7">参与赔付的数据</th>
+                </tr>
+                <tr>
+                    <!-- 常规 -->
+                    <th>ID</th><th>状态</th><th>出价方式</th><th>在线第几天</th><th>保障期第几天</th><th>今日改</th>
+                    <!-- 前台数据 -->
+                    <th>今日实时消耗</th><th>今日转化数</th><th>今日一键消耗</th><th>今日一键转化</th><th>今日前台CPA</th>
+                    <!-- 后台数据 -->
+                    <th>今日真实BI数</th><th>今日真实BI成本</th>
+                    <!-- 工具数据 -->
+                    <th>扣量数</th><th>虚拟补回传</th>
+                    <!-- 参与赔付的数据 -->
+                    <th>保障期非一键消耗</th><th>保障期非一键转化</th><th>非一键CPA</th><th>补量后有效转化数</th><th>缺口</th><th>预估赔付金</th><th>赔付预估与建议</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+    </div>
+
+    <div class="footer-note">
+        <strong>📐 核心计算规则：</strong>
+        ① 今日前台CPA = 今日实时消耗 ÷ 今日转化数（独立监控） | ② 扣量数 = max(0, 今日真实BI数 - 今日转化数) | 
+        ③ 非一键CPA = 保障期非一键消耗 ÷ 保障期非一键转化 | ④ 补量后有效转化数 = 保障期非一键转化 + 虚拟补回传 | 
+        ⑤ 缺口 = MAX(0, 6 - 有效转化数) | ⑥ 预估赔付金 = 保障期非一键消耗 - (100 × 有效转化数) [需≥6且超成本120/转化] | 
+        ⑦ 保障期严格为第1~4天，第5天起显示“已过保障期”。第3、4天自动高亮并触发补量决策提醒。
+    </div>
+</div>
+
+<script>
+    // 模拟数据（已移除硬编码的 deductionCount，改为前端动态计算）
+    const adsData = [
+        { id: "AD_01", status: "guarantee", onlineDays: 1, guaranteeDays: 1, todayMod: 0,
+          todaySpend: 120, todayConv: 2, todayBoostSpend: 0, todayBoostConv: 0,
+          todayBI: 2, supplement: 0,
+          guaranteeNonBoostSpend: 350, guaranteeNonBoostConv: 2, isPaid: false },
+          
+        { id: "AD_02", status: "guarantee", onlineDays: 2, guaranteeDays: 2, todayMod: 0,
+          todaySpend: 180, todayConv: 4, todayBoostSpend: 50, todayBoostConv: 1,
+          todayBI: 5, supplement: 0,
+          guaranteeNonBoostSpend: 680, guaranteeNonBoostConv: 4, isPaid: false },
+          
+        { id: "AD_03", status: "guarantee", onlineDays: 3, guaranteeDays: 3, todayMod: 1,
+          todaySpend: 210, todayConv: 5, todayBoostSpend: 0, todayBoostConv: 0,
+          todayBI: 6, supplement: 0,
+          guaranteeNonBoostSpend: 1050, guaranteeNonBoostConv: 5, isPaid: false },
+          
+        { id: "AD_04", status: "guarantee", onlineDays: 4, guaranteeDays: 4, todayMod: 0,
+          todaySpend: 90, todayConv: 3, todayBoostSpend: 20, todayBoostConv: 1,
+          todayBI: 8, supplement: 0,
+          guaranteeNonBoostSpend: 1320, guaranteeNonBoostConv: 6, isPaid: false },
+          
+        { id: "AD_05", status: "invalid", onlineDays: 3, guaranteeDays: 3, todayMod: 3,
+          todaySpend: 150, todayConv: 4, todayBoostSpend: 0, todayBoostConv: 0,
+          todayBI: 4, supplement: 0,
+          guaranteeNonBoostSpend: 400, guaranteeNonBoostConv: 3, isPaid: false },
+          
+        // 已过保障期，今日持续投放：CPA达标(¥90)
+        { id: "AD_06", status: "waiting", onlineDays: 7, guaranteeDays: 5, todayMod: 0,
+          todaySpend: 450, todayConv: 5, todayBoostSpend: 100, todayBoostConv: 1,
+          todayBI: 6, supplement: 0,
+          guaranteeNonBoostSpend: 1400, guaranteeNonBoostConv: 8, isPaid: false },
+          
+        // 已过保障期，今日持续投放：CPA不达标(¥150)
+        { id: "AD_07", status: "paid", onlineDays: 12, guaranteeDays: 5, todayMod: 0,
+          todaySpend: 600, todayConv: 4, todayBoostSpend: 0, todayBoostConv: 0,
+          todayBI: 5, supplement: 0,
+          guaranteeNonBoostSpend: 1600, guaranteeNonBoostConv: 9, isPaid: true, payout: 700 }
+    ];
+
+    const FIXED_BID = 100;
+    const THRESHOLD_PER_CONV = 120; // 100 * 1.2
+
+    function calcRow(ad) {
+        // 【核心修复】扣量数动态计算，不受保障期状态影响
+        const deductionCount = Math.max(0, ad.todayBI - ad.todayConv);
+        
+        // 今日数据计算（完全独立，仅作监控参考）
+        const todayFrontCPA = ad.todayConv > 0 ? (ad.todaySpend / ad.todayConv).toFixed(2) : '-';
+        const todayBICost = ad.todayBI > 0 ? (ad.todaySpend / ad.todayBI).toFixed(2) : '-';
+        
+        // 赔付核心数据计算
+        const nonBoostCPA = ad.guaranteeNonBoostConv > 0 ? (ad.guaranteeNonBoostSpend / ad.guaranteeNonBoostConv).toFixed(2) : '-';
+        const effConv = Math.max(0, ad.guaranteeNonBoostConv + ad.supplement);
+        const gap = Math.max(0, 6 - effConv);
+        const costThreshold = effConv * THRESHOLD_PER_CONV;
+        const isOverCost = ad.guaranteeNonBoostSpend > costThreshold;
+        const meetsConv = effConv >= 6;
+        
+        let estimatedPayout = 0;
+        if (ad.isPaid) estimatedPayout = ad.payout;
+        else if (meetsConv && isOverCost) estimatedPayout = ad.guaranteeNonBoostSpend - (FIXED_BID * effConv);
+
+        // 状态与天数显示
+        let statusText = '', statusClass = '';
+        let dayDisplay = '';
+        
+        if (ad.isPaid) { 
+            statusText = `赔付 ${ad.payout} 元已到账`; statusClass = 'st-paid'; 
+            dayDisplay = '已到账';
+        } else if (ad.status === 'invalid') { 
+            statusText = '❌ 无资格'; statusClass = 'st-invalid'; 
+            dayDisplay = ad.guaranteeDays <= 4 ? ad.guaranteeDays : '已过保障期';
+        } else if (ad.guaranteeDays > 4) { 
+            statusText = '等待赔付'; statusClass = 'st-waiting'; 
+            dayDisplay = '已过保障期';
+        } else { 
+            statusText = '保障中'; statusClass = 'st-guarantee'; 
+            dayDisplay = ad.guaranteeDays;
+        }
+
+        // 决策建议逻辑
+        let advice = '';
+        let adviceClass = '';
+        const isCritical = ad.guaranteeDays === 3 || ad.guaranteeDays === 4;
+        const criticalPrefix = isCritical ? `<span class="advice-critical">🚨 保障期第${ad.guaranteeDays}天（临界），请评估补量！</span>` : '';
+
+        if (ad.isPaid) {
+            advice = `✅ 赔付已完成，消耗已锁定`;
+            adviceClass = 'advice-ok';
+        } else if (ad.status === 'invalid') {
+            advice = `${criticalPrefix}🚫 修改超限/违规，取消赔付资格`;
+            adviceClass = 'advice-ban';
+        } else if (ad.guaranteeDays > 4) {
+            advice = `📦 已过保障期，数据已归档。等待第7/14天系统结算打款`;
+            adviceClass = 'advice-wait';
+        } else {
+            if (gap > 0) {
+                const fillCostThreshold = 6 * THRESHOLD_PER_CONV;
+                if (ad.guaranteeNonBoostSpend > fillCostThreshold) {
+                    advice = `${criticalPrefix}📉 量级不足，建议补量凑齐6个转化`;
+                    adviceClass = 'advice-info';
+                } else {
+                    advice = `${criticalPrefix}⚠️ 补量也无法触发超成本(≤¥${fillCostThreshold})，建议放弃补量`;
+                    adviceClass = 'advice-warn';
+                }
+            } else {
+                if (isOverCost) {
+                    advice = `${criticalPrefix}🎯 已达标且超成本，保持当前投放即可`;
+                    adviceClass = 'advice-ok';
+                } else {
+                    advice = `${criticalPrefix}⚖️ 转化量达标，但消耗未超阈值(≤¥${costThreshold})`;
+                    adviceClass = 'advice-warn';
+                }
+            }
+        }
+
+        const gapHtml = gap === 0 ? `<span class="gap-ok">✅ 已达标</span>` : `<span class="gap-miss">缺 ${gap}</span>`;
+        const payoutHtml = estimatedPayout > 0 ? `<span class="payout-val">¥${estimatedPayout}</span>` : `<span class="payout-zero">¥0</span>`;
+
+        return { ...ad, deductionCount, todayFrontCPA, todayBICost, nonBoostCPA, effConv, gapHtml, payoutHtml, estimatedPayout, statusText, statusClass, advice, adviceClass, isCritical, dayDisplay };
+    }
+
+    function renderTable() {
+        const tbody = document.getElementById('tableBody');
+        tbody.innerHTML = adsData.map(ad => {
+            const r = calcRow(ad);
+            return `
+                <tr data-id="${ad.id}" class="${r.isCritical ? 'critical-day' : ''}">
+                    <td><strong>${ad.id}</strong></td>
+                    <td><span class="status-badge ${r.statusClass}"><span class="dot"></span>${r.statusText}</span></td>
+                    <td>下单</td>
+                    <td>${ad.onlineDays}</td>
+                    <td style="${r.isCritical ? 'color:#c2410c;font-weight:700;' : ''}">${r.dayDisplay}</td>
+                    <td>${ad.todayMod}</td>
+                    <td>¥${ad.todaySpend}</td>
+                    <td>${ad.todayConv}</td>
+                    <td>¥${ad.todayBoostSpend}</td>
+                    <td>${ad.todayBoostConv}</td>
+                    <td>¥${r.todayFrontCPA}</td>
+                    <td style="color:var(--text-sub)">${ad.todayBI}</td>
+                    <td>¥${r.todayBICost}</td>
+                    <td>${r.deductionCount}</td>
+                    <td><input type="number" class="supp-input" min="0" value="${ad.supplement}" onchange="updateSupp('${ad.id}', this.value)" title="多回传工具补量"></td>
+                    <td>¥${ad.guaranteeNonBoostSpend}</td>
+                    <td><strong>${ad.guaranteeNonBoostConv}</strong></td>
+                    <td>¥${r.nonBoostCPA}</td>
+                    <td><strong>${r.effConv}</strong></td>
+                    <td>${r.gapHtml}</td>
+                    <td>${r.payoutHtml}</td>
+                    <td class="advice-cell ${r.adviceClass}">${r.advice}</td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    function updateSupp(id, val) {
+        const ad = adsData.find(a => a.id === id);
+        if (ad) {
+            ad.supplement = parseInt(val) || 0;
+            renderTable();
+        }
+    }
+
+    renderTable();
+</script>
+</body>
+</html>
